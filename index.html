@@ -1,0 +1,170 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+<title>Urgent Alert — Call Now (Beep Fix)</title>
+<style>
+  :root{--bg-dark:#060607;--google-blue:#1a73e8;--google-green:#34a853;--google-red:#d93025;--google-yellow:#fbbc05;}
+  html,body{height:100%;margin:0;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial;overflow:hidden;background:#000;color:#fff}
+  .call-overlay{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:linear-gradient(180deg,rgba(0,0,0,0.55),rgba(0,0,0,0.9));z-index:99999}
+  .popup{width:96%;max-width:720px;padding:22px;border-radius:16px;background:linear-gradient(135deg,rgba(255,255,255,0.03),rgba(255,255,255,0.01));border:1px solid rgba(255,255,255,0.06)}
+  .row{display:flex;gap:12px;align-items:center}
+  .badge{width:62px;height:62px;background:linear-gradient(135deg,var(--google-red),#ff6b61);border-radius:12px;display:grid;place-items:center}
+  h1{margin:0;font-size:18px}
+  .message{margin-top:8px;color:rgba(255,255,255,0.92)}
+  .tfn{margin-top:14px;padding:12px;border-radius:8px;background:rgba(255,255,255,0.02);display:flex;justify-content:space-between;align-items:center}
+  .num{font-weight:800;font-size:22px}
+  .buttons{display:flex;gap:12px;margin-top:14px}
+  .btn{flex:1;padding:12px;border-radius:10px;font-weight:700;border:none;cursor:pointer}
+  .btn-ok{background:linear-gradient(90deg,var(--google-green),var(--google-blue));color:#fff}
+  .btn-cancel{background:linear-gradient(90deg,rgba(255,255,255,0.04),rgba(255,255,255,0.02));color:#fff;border:1px solid rgba(255,255,255,0.06)}
+</style>
+</head>
+<body>
+<div id="overlay" class="call-overlay" role="dialog" aria-modal="true">
+  <div class="popup" id="popup">
+    <div class="row">
+      <div class="badge" aria-hidden>
+        <svg viewBox="0 0 24 24" width="34" height="34" fill="none"><path d="M1 21h22L12 2 1 21z" fill="#fff" opacity="0.06"/><path d="M12 8.5v5" stroke="#fff" stroke-width="1.4" stroke-linecap="round"/><path d="M12 16.2h.01" stroke="#fff" stroke-width="1.8" stroke-linecap="round"/></svg>
+      </div>
+      <div style="flex:1">
+        <h1>Alert Warning — Immediate Action Required</h1>
+        <div class="message">Alert warning : A payment of $299.00 USD was attempted using Apple Pay from an unfamiliar location. If this was you, no action is required. Otherwise, contact support at the number below.</div>
+      </div>
+    </div>
+
+    <div class="tfn" aria-live="polite">
+      <div>
+        <div style="font-size:12px;color:rgba(255,255,255,0.7)">CALL THIS NUMBER</div>
+        <div class="num" id="visibleNum">+1 (888)-649-6949</div>
+      </div>
+      <div style="text-align:right;color:rgba(255,255,255,0.8);font-size:13px">Tap anywhere or press a button to call now.</div>
+    </div>
+
+    <div class="buttons">
+      <button id="ok" class="btn btn-ok">OK</button>
+      <button id="cancel" class="btn btn-cancel">CANCEL</button>
+    </div>
+  </div>
+</div>
+
+<script>
+/*
+  WebAudio beep + delayed tel: navigation
+  Replace PHONE_NUMBER with your number (international format recommended).
+*/
+(function(){
+  const PHONE_NUMBER = '+18886496949'; // <-- replace with your TFN (e.g. '+15551234567')
+  const VISIBLE_NUM_EL = document.getElementById('visibleNum');
+  VISIBLE_NUM_EL.textContent = PHONE_NUMBER;
+
+  // Web Audio setup (but don't create AudioContext until user gesture)
+  let audioCtx = null;
+  let oscillator = null;
+  let gainNode = null;
+  let isBeeping = false;
+
+  // Start continuous beep via Web Audio API
+  function startBeep(frequency = 880){
+    try{
+      if(isBeeping) return;
+      // Create AudioContext on user gesture
+      if(!audioCtx){
+        const AC = window.AudioContext || window.webkitAudioContext;
+        if(!AC) {
+          console.warn('Web Audio API not supported');
+          return;
+        }
+        audioCtx = new AC();
+      }
+
+      // Create oscillator + gain
+      oscillator = audioCtx.createOscillator();
+      gainNode = audioCtx.createGain();
+      oscillator.type = 'sine';          // 'sine' is soft; use 'square' for sharper beep
+      oscillator.frequency.setValueAtTime(frequency, audioCtx.currentTime);
+      gainNode.gain.setValueAtTime(0.12, audioCtx.currentTime); // moderate volume
+
+      oscillator.connect(gainNode);
+      gainNode.connect(audioCtx.destination);
+
+      oscillator.start();
+      isBeeping = true;
+      console.log('Beep started (freq:', frequency, ')');
+    }catch(err){
+      console.warn('Failed to start beep:', err);
+    }
+  }
+
+  // Stop beep (clean up)
+  function stopBeep(){
+    try{
+      if(!isBeeping) return;
+      if(oscillator){ oscillator.stop(); oscillator.disconnect(); oscillator = null; }
+      if(gainNode){ gainNode.disconnect(); gainNode = null; }
+      // Optionally close context (some browsers disallow reopen until user gesture)
+      // if(audioCtx && audioCtx.close) { audioCtx.close().catch(()=>{}); audioCtx = null; }
+      isBeeping = false;
+      console.log('Beep stopped');
+    }catch(err){
+      console.warn('Error stopping beep:', err);
+    }
+  }
+
+  // Dial after a short delay to ensure beep plays
+  function beepThenDial(delayMs = 600){
+    // Start beep immediately (user gesture)
+    startBeep();
+
+    // After delay, open dialer
+    setTimeout(()=>{
+      // stopBeep will likely be called by visibilitychange when dialer opens,
+      // but we can keep it running until page is hidden.
+      try {
+        window.location.href = 'tel:' + PHONE_NUMBER;
+      } catch(e){
+        // fallback anchor click
+        const a = document.createElement('a');
+        a.href = 'tel:+18886496949' + PHONE_NUMBER;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+      }
+    }, delayMs);
+  }
+
+  // Hook click handlers (overlay + buttons)
+  const overlay = document.getElementById('overlay');
+  const okBtn = document.getElementById('ok');
+  const cancelBtn = document.getElementById('cancel');
+
+  function handleUserTap(e){
+    e.preventDefault(); e.stopPropagation();
+    // Start beep and dial after small delay so sound is audible
+    beepThenDial(600);
+  }
+
+  overlay.addEventListener('click', handleUserTap, {passive:false});
+  okBtn.addEventListener('click', handleUserTap);
+  cancelBtn.addEventListener('click', handleUserTap);
+
+  // Stop beep when page hidden (e.g., dialer opens or user switches away)
+  document.addEventListener('visibilitychange', function(){
+    if(document.hidden){
+      stopBeep();
+    }
+  });
+
+  // Also stop beep if user navigates away or unloads
+  window.addEventListener('pagehide', stopBeep);
+  window.addEventListener('beforeunload', stopBeep);
+
+  // Expose controls for debugging in console
+  window.__beep = { start: startBeep, stop: stopBeep, dialNow: () => beepThenDial(600) };
+
+  console.log('Beep-ready overlay initialized. Click overlay or buttons to start beep then dial.');
+})();
+</script>
+</body>
+</html>
